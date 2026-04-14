@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Connectify | Sua Rede Social</title>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        .glass-nav { background: rgba(255, 255, 255, 0.8); backdrop-filter: blur(10px); }
+        .post-enter-active, .post-leave-active { transition: all 0.4s ease; }
+        .post-enter-from, .post-leave-to { opacity: 0; transform: translateY(20px); }
+    </style>
+</head>
+<body class="bg-gray-50 font-sans">
+
+<div id="app">
+    <nav class="glass-nav border-b sticky top-0 z-50 p-3 lg:p-4">
+        <div class="max-w-5xl mx-auto flex justify-between items-center">
+            <h1 @click="currentView = 'feed'" class="text-2xl font-extrabold text-indigo-600 cursor-pointer tracking-tighter">
+                CONNECTIFY
+            </h1>
+            
+            <div v-if="user" class="flex items-center gap-6">
+                <button @click="currentView = 'feed'" :class="{'text-indigo-600': currentView === 'feed'}"><i class="fa-solid fa-house text-xl"></i></button>
+                <button @click="currentView = 'messages'" :class="{'text-indigo-600': currentView === 'messages'}"><i class="fa-solid fa-paper-plane text-xl"></i></button>
+                <div @click="currentView = 'profile'" class="flex items-center gap-2 cursor-pointer border-l pl-4">
+                    <img :src="user.avatar" class="w-8 h-8 rounded-full border border-indigo-200">
+                    <span class="hidden md:block text-sm font-semibold">{{ user.username }}</span>
+                </div>
+                <button @click="logout" class="text-gray-400 hover:text-red-500 transition"><i class="fa-solid fa-right-from-bracket"></i></button>
+            </div>
+        </div>
+    </nav>
+
+    <div class="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-12 gap-6 p-4">
+        
+        <aside class="hidden md:block md:col-span-3">
+            <div v-if="user" class="bg-white rounded-xl shadow-sm border p-4 sticky top-24">
+                <div class="text-center">
+                    <img :src="user.avatar" class="w-20 h-20 rounded-full mx-auto border-4 border-indigo-50">
+                    <h2 class="mt-3 font-bold text-lg">{{ user.name }}</h2>
+                    <p class="text-gray-500 text-xs mb-4">@{{ user.username }}</p>
+                    <div class="flex justify-around border-t pt-4">
+                        <div class="text-center"><p class="font-bold">{{ posts.filter(p => p.author === user.username).length }}</p><p class="text-[10px] text-gray-400">POSTS</p></div>
+                        <div class="text-center"><p class="font-bold">452</p><p class="text-[10px] text-gray-400">SEGUIDORES</p></div>
+                    </div>
+                </div>
+                <div v-if="user.isAdmin" class="mt-6 bg-red-50 p-2 rounded-lg border border-red-100">
+                    <p class="text-red-600 text-[10px] font-bold text-center">MODO ADMINISTRADOR ATIVO</p>
+                </div>
+            </div>
+        </aside>
+
+        <main class="md:col-span-6">
+            
+            <div v-if="!user" class="bg-white p-8 rounded-2xl shadow-xl border mt-10">
+                <h2 class="text-2xl font-bold text-center mb-6">Boas-vindas ao Connectify</h2>
+                <div class="space-y-4">
+                    <input v-model="loginForm.user" type="text" placeholder="Nome de usuário" class="w-full p-3 bg-gray-50 border rounded-xl outline-none focus:ring-2 ring-indigo-500">
+                    <p class="text-xs text-gray-400 italic">Dica: Use 'admin' para acesso total.</p>
+                    <button @click="login" class="w-full bg-indigo-600 text-white py-3 rounded-xl font-bold shadow-lg shadow-indigo-200 hover:bg-indigo-700 transition">Entrar Agora</button>
+                </div>
+            </div>
+
+            <div v-if="user && currentView === 'feed'" class="space-y-6">
+                <div class="bg-white rounded-xl shadow-sm border p-4">
+                    <div class="flex gap-3">
+                        <img :src="user.avatar" class="w-10 h-10 rounded-full">
+                        <div class="w-full">
+                            <textarea v-model="newPost.text" placeholder="O que está acontecendo?" class="w-full border-none focus:ring-0 resize-none text-lg"></textarea>
+                            <input v-model="newPost.image" type="text" placeholder="URL da imagem (opcional)" class="w-full text-xs text-indigo-500 bg-gray-50 p-2 rounded mt-2 outline-none">
+                        </div>
+                    </div>
+                    <div class="flex justify-end mt-3 pt-3 border-t">
+                        <button @click="createPost" class="bg-indigo-600 text-white px-6 py-2 rounded-full font-bold text-sm hover:shadow-md transition">Postar</button>
+                    </div>
+                </div>
+
+                <transition-group name="post">
+                    <div v-for="post in posts" :key="post.id" class="bg-white rounded-xl shadow-sm border overflow-hidden">
+                        <div class="p-4 flex justify-between items-center">
+                            <div class="flex items-center gap-3">
+                                <img :src="post.avatar" class="w-10 h-10 rounded-full">
+                                <div>
+                                    <p class="font-bold text-sm">{{ post.author }}</p>
+                                    <p class="text-[10px] text-gray-400 uppercase tracking-widest">{{ post.time }}</p>
+                                </div>
+                            </div>
+                            <button v-if="user.isAdmin" @click="adminDelete(post.id)" class="bg-red-100 text-red-600 px-3 py-1 rounded text-[10px] font-bold hover:bg-red-200">BANIR POST</button>
+                        </div>
+                        
+                        <p class="px-4 pb-3 text-gray-700">{{ post.text }}</p>
+                        <img v-if="post.image" :src="post.image" class="w-full max-h-[500px] object-cover border-y">
+                        
+                        <div class="p-4">
+                            <div class="flex gap-6 mb-4">
+                                <button @click="toggleLike(post)" :class="post.liked ? 'text-red-500' : 'text-gray-500'" class="flex items-center gap-1 font-semibold transition">
+                                    <i :class="post.liked ? 'fa-solid fa-heart' : 'fa-regular fa-heart'"></i> {{ post.likes }}
+                                </button>
+                                <button class="flex items-center gap-1 text-gray-500 font-semibold"><i class="fa-regular fa-comment"></i> {{ post.comments.length }}</button>
+                            </div>
+                            <div class="space-y-2 border-t pt-4">
+                                <div v-for="c in post.comments" class="text-sm bg-gray-50 p-2 rounded-lg">
+                                    <span class="font-bold text-indigo-600">@{{ c.user }}:</span> {{ c.text }}
+                                </div>
+                                <div class="flex gap-2 mt-3">
+                                    <input v-model="post.newComment" @keyup.enter="addComment(post)" type="text" placeholder="Escreva um comentário..." class="w-full bg-gray-100 border-none rounded-full px-4 py-2 text-xs focus:ring-1 ring-indigo-400">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </transition-group>
+            </div>
+
+            <div v-if="user && currentView === 'messages'" class="bg-white rounded-xl shadow-sm border min-h-[500px] flex flex-col">
+                <div class="p-4 border-b font-bold text-lg">Suas Mensagens</div>
+                <div class="flex-1 p-4 overflow-y-auto space-y-4">
+                    <div v-for="msg in dms" :class="msg.from === user.username ? 'text-right' : 'text-left'">
+                        <div :class="msg.from === user.username ? 'bg-indigo-600 text-white' : 'bg-gray-100'" class="inline-block p-3 rounded-2xl max-w-[80%] shadow-sm">
+                            <p class="text-xs opacity-70 mb-1">{{ msg.from }}</p>
+                            <p class="text-sm">{{ msg.text }}</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="p-4 border-t flex gap-2">
+                    <input v-model="msgInput" @keyup.enter="sendMsg" type="text" placeholder="Envie uma mensagem..." class="w-full border rounded-full px-4 outline-none focus:ring-2 ring-indigo-100">
+                    <button @click="sendMsg" class="bg-indigo-600 text-white w-10 h-10 rounded-full flex items-center justify-center"><i class="fa-solid fa-paper-plane"></i></button>
+                </div>
+            </div>
+
+        </main>
+
+        <aside class="hidden lg:block lg:col-span-3">
+            <div v-if="user" class="space-y-6">
+                <div class="bg-white rounded-xl shadow-sm border p-4">
+                    <h3 class="font-bold text-sm mb-4">Sugestões de amizade</h3>
+                    <div v-for="sug in suggestions" class="flex items-center justify-between mb-3">
+                        <div class="flex items-center gap-2">
+                            <img :src="sug.avatar" class="w-8 h-8 rounded-full">
+                            <span class="text-xs font-semibold">{{ sug.name }}</span>
+                        </div>
+                        <button class="text-indigo-600 text-xs font-bold">Seguir</button>
+                    </div>
+                </div>
+                <footer class="text-[10px] text-gray-400 px-2 leading-tight">
+                    Sobre • Ajuda • Imprensa • API • Carreiras • Privacidade • Termos • Localização • Connectify © 2026
+                </footer>
+            </div>
+        </aside>
+
+    </div>
+</div>
+
+<script>
+    const { createApp } = Vue
+
+    createApp({
+        data() {
+            return {
+                currentView: 'feed',
+                user: null,
+                loginForm: { user: '' },
+                newPost: { text: '', image: '' },
+                msgInput: '',
+                posts: [
+                    { id: 1, author: 'Admin', avatar: 'https://i.pravatar.cc/150?u=admin', time: 'Há 2 horas', text: 'Bem-vindos ao Connectify! O futuro das conexões começa aqui. 🚀', image: 'https://images.unsplash.com/photo-1519389950473-47ba0277781c', likes: 24, liked: false, comments: [], newComment: '' },
+                    { id: 2, author: 'Clara_Tech', avatar: 'https://i.pravatar.cc/150?u=clara', time: 'Há 5 horas', text: 'Codar com essa vista é outra coisa...', image: 'https://images.unsplash.com/photo-1498050108023-c5249f4df085', likes: 89, liked: true, comments: [{user: 'João', text: 'Incrível!'}], newComment: '' }
+                ],
+                dms: [
+                    { from: 'Clara_Tech', text: 'Ei, você viu o novo layout?' },
+                    { from: 'João', text: 'O sistema de admin está funcionando perfeitamente!' }
+                ],
+                suggestions: [
+                    { name: 'Marcos Dev', avatar: 'https://i.pravatar.cc/150?u=marcos' },
+                    { name: 'Sarah_Design', avatar: 'https://i.pravatar.cc/150?u=sarah' },
+                    { name: 'Lucas_Net', avatar: 'https://i.pravatar.cc/150?u=lucas' }
+                ]
+            }
+        },
+        methods: {
+            login() {
+                if(!this.loginForm.user) return alert("Digite um nome!");
+                const isAdmin = this.loginForm.user.toLowerCase() === 'admin';
+                this.user = {
+                    name: isAdmin ? 'Administrador Central' : this.loginForm.user,
+                    username: this.loginForm.user.toLowerCase(),
+                    avatar: `https://i.pravatar.cc/150?u=${this.loginForm.user}`,
+                    isAdmin: isAdmin
+                };
+            },
+            logout() {
+                this.user = null;
+                this.currentView = 'feed';
+            },
+            createPost() {
+                if(!this.newPost.text) return;
+                this.posts.unshift({
+                    id: Date.now(),
+                    author: this.user.username,
+                    avatar: this.user.avatar,
+                    time: 'Agora mesmo',
+                    text: this.newPost.text,
+                    image: this.newPost.image,
+                    likes: 0,
+                    liked: false,
+                    comments: [],
+                    newComment: ''
+                });
+                this.newPost = { text: '', image: '' };
+            },
+            toggleLike(post) {
+                post.liked ? post.likes-- : post.likes++;
+                post.liked = !post.liked;
+            },
+            addComment(post) {
+                if(!post.newComment) return;
+                post.comments.push({ user: this.user.username, text: post.newComment });
+                post.newComment = '';
+            },
+            sendMsg() {
+                if(!this.msgInput) return;
+                this.dms.push({ from: this.user.username, text: this.msgInput });
+                this.msgInput = '';
+            },
+            adminDelete(id) {
+                if(confirm("Deseja deletar permanentemente esta postagem?")) {
+                    this.posts = this.posts.filter(p => p.id !== id);
+                }
+            }
+        }
+    }).mount('#app')
+</script>
+</body>
+</html>
